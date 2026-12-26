@@ -1,4 +1,7 @@
 *{box-sizing:border-box}
+html,body,button,label,#tahta{touch-action:manipulation}
+button,label,#tahta{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.secenek{display:flex;align-items:center;gap:8px;background:#45423d;border-radius:8px;padding:10px 14px;cursor:pointer}
 body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#262421;color:#eee}
 main{max-width:520px;margin:auto;padding:12px}
 h1{font-size:1.3rem;margin:4px 0 10px}

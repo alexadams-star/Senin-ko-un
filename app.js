@@ -17,6 +17,9 @@ let oyun = [];          // {fen, move} listesi: oynanan hamleler
 let basFen = new Chess().fen();
 let i = 0;              // gösterilen hamle sayısı
 let sonuc = [];         // hamle değerlendirmeleri
+let ana = null;         // varyant denenirken saklanan asıl maç
+let macVar = false, ok = null;
+const S = k => sonuc[k] ?? (ana && k < ana.i ? ana.sonuc[k] : undefined);
 let cevrik = false, secili = null, pieces = {}, openings = {}, surum = 0;
 
 // ---------- Motor ----------
@@ -177,9 +180,10 @@ async function degerlendir(fen, hamle, onceki) {
 }
 
 // ---------- Ekran ----------
-const simdikiFen = () => i ? sonuc[i - 1]?.sonraFen ?? oyun[i - 1].after : basFen;
+const simdikiFen = () => i ? S(i - 1)?.sonraFen ?? oyun[i - 1].after : basFen;
 
-function ciz(okHamle) {
+function ciz() {
+  const okHamle = ok;
   const c = new Chess(simdikiFen());
   const son = i ? oyun[i - 1] : null;
   const hedef = secili ? c.moves({ square: secili, verbose: true }).map(m => m.to) : [];
@@ -202,8 +206,8 @@ function ciz(okHamle) {
       img.alt = AD[p.type];
       d.append(img);
     }
-    if (i && sonuc[i - 1] && kare === son.to) {
-      const [isaret, , renk] = ETIKET[sonuc[i - 1].tur];
+    if (i && S(i - 1) && kare === son.to) {
+      const [isaret, , renk] = ETIKET[S(i - 1).tur];
       d.insertAdjacentHTML('beforeend', `<span class="rozet" style="background:${renk}">${isaret}</span>`);
     }
     d.onclick = () => dokun(kare);
@@ -235,8 +239,9 @@ async function cubuk() {
 
 function goster() {
   secili = null;
+  ok = null;
   ciz();
-  const s = i ? sonuc[i - 1] : null;
+  const s = i ? S(i - 1) : null;
   const c = new Chess(simdikiFen());
   let ad = 'Başlangıç konumu';
   for (let k = 0; k < i; k++) ad = openings[oyun[k].after.split(' ').slice(0, 3).join(' ')] || ad;
@@ -250,15 +255,30 @@ function goster() {
   else koc.innerHTML = '<p>Bir maç yükle ya da tahtada hamle yaparak açılış çalış. 💡 ile en iyi hamleyi sorabilirsin.</p>';
   if (c.isGameOver()) koc.insertAdjacentHTML('beforeend', '<p>Oyun bitti.</p>');
   $('tekrar').hidden = !i;
+  $('don').hidden = !ana;
+  if (ana) koc.insertAdjacentHTML('afterbegin', '<p>🔀 <i>Varyant deniyorsun. “Maça dön” ile asıl maça dönersin.</i></p>');
   document.querySelectorAll('#liste button').forEach((b, k) => b.classList.toggle('aktif', k === i - 1));
   cubuk();
+  oner();
+}
+
+// Seçenek açıksa her konumda en iyi hamleyi okla göster
+async function oner() {
+  if (!$('eniyi').checked) return;
+  const fen = simdikiFen();
+  const r = await incele(fen);
+  if (!$('eniyi').checked || fen !== simdikiFen() || !r.lines[0]) return;
+  ok = oyna(new Chess(fen), r.lines[0].pv[0]);
+  ciz();
+  $('oneri')?.remove();
+  $('koc').insertAdjacentHTML('beforeend', `<p id="oneri">💡 Şimdi en iyi hamle: <b>${tr(ok.san)}</b><br><small>${varyant(fen, r.lines[0].pv)}</small></p>`);
 }
 
 function listele() {
   $('liste').innerHTML = '';
   oyun.forEach((m, k) => {
     const li = document.createElement('li'), b = document.createElement('button');
-    const s = sonuc[k];
+    const s = S(k);
     b.textContent = `${Math.floor(k / 2) + +basFen.split(' ')[5]}${m.color === 'w' ? '.' : '…'} ${tr(m.san)} ${s ? ETIKET[s.tur][0] : ''}`;
     if (s) b.style.borderLeft = `5px solid ${ETIKET[s.tur][2]}`;
     b.onclick = () => { i = k + 1; goster(); };
@@ -267,14 +287,21 @@ function listele() {
   });
 }
 
-function ozetle() {
-  const say = (t, renk) => sonuc.filter(s => s.tur === t && s.move.color === renk).length;
+function ozetle(dizi = sonuc) {
+  const say = (t, renk) => dizi.filter(s => s.tur === t && s.move.color === renk).length;
   $('ozet').innerHTML = '<table><tr><th></th><th>Beyaz</th><th>Siyah</th></tr>' +
     Object.entries(ETIKET).map(([k, [is, ad, renk]]) =>
       `<tr><td><b style="color:${renk}">${is}</b> ${ad}</td><td>${say(k, 'w')}</td><td>${say(k, 'b')}</td></tr>`).join('') + '</table>';
 }
 
 let oturum = 0;
+function macaDon() {
+  if (!ana) return;
+  ({ oyun, sonuc, i } = ana);
+  ana = null;
+  listele(); goster();
+}
+
 async function dokun(kare) {
   const c = new Chess(simdikiFen());
   const p = c.get(kare);
@@ -282,16 +309,21 @@ async function dokun(kare) {
   if (!secili) return;
   const m = c.moves({ square: secili, verbose: true }).find(x => x.to === kare && (!x.promotion || x.promotion === 'q'));
   if (!m) { secili = null; return ciz(); }
-  // Yeni hamle: bu noktadan sonrasını değiştir
-  const no = ++oturum;
-  oyun = oyun.slice(0, i); sonuc = sonuc.slice(0, i);
+  // Sıradaki hamlenin aynısıysa sadece ilerle
+  if (oyun[i] && uci(oyun[i]) === uci(m)) { i++; return goster(); }
+  // Farklı hamle: asıl maçı sakla, varyantı ayrı bir kopyada sürdür
+  if (macVar && !ana) {
+    ana = { oyun, sonuc, i };
+    oyun = oyun.slice(0, i); sonuc = sonuc.slice(0, i);
+  } else if (i < oyun.length) {
+    if (ana) ana.i = Math.min(ana.i, i);
+    oyun = oyun.slice(0, i); sonuc = sonuc.slice(0, i);
+  }
   oyun.push(m); i++;
-  $('ozet').innerHTML = '';
-  $('analiz').disabled = false;
   listele(); goster();
-  const k = i - 1;
-  const s = await degerlendir(m.before, m.san, sonuc[k - 1]);
-  if (no !== oturum) return;
+  const k = i - 1, dizi = sonuc;
+  const s = await degerlendir(m.before, m.san, S(k - 1));
+  if (dizi !== sonuc || oyun[k] !== m) return;
   sonuc[k] = s;
   listele(); goster();
 }
@@ -304,39 +336,40 @@ $('analiz').onclick = async () => {
   if (!h.length) { $('durum').textContent = 'PGN içinde hamle bulunamadı.'; return; }
   const no = ++oturum;
   $('analiz').disabled = true;
-  oyun = h; basFen = h[0].before; sonuc = []; i = 0;
+  const mac = [];
+  oyun = h; basFen = h[0].before; sonuc = mac; i = 0; ana = null; macVar = true;
   $('ozet').innerHTML = '';
   listele(); goster();
   for (let k = 0; k < h.length; k++) {
     $('durum').textContent = `Analiz ediliyor: ${k + 1} / ${h.length}`;
-    const s = await degerlendir(h[k].before, h[k].san, sonuc[k - 1]);
+    const s = await degerlendir(h[k].before, h[k].san, mac[k - 1]);
     if (no !== oturum) return;
-    sonuc[k] = s;
-    listele();
-    if (i === k + 1) goster();
+    mac[k] = s;
+    // Kullanıcı varyanttaysa analiz arka planda sürer
+    if (sonuc === mac || (ana && k < ana.i)) { listele(); if (i === k + 1) goster(); }
   }
   $('durum').textContent = 'Analiz tamam. Hamlelere dokunarak incele.';
   $('analiz').disabled = false;
   $('yukle').open = false;
-  ozetle();
-  i = 1; goster();
+  ozetle(mac);
+  if (sonuc === mac && !i) { i = 1; goster(); }
 };
 
-$('eniyi').onclick = async () => {
-  const fen = simdikiFen(), n = i;
-  const r = await incele(fen);
-  if (n !== i || fen !== simdikiFen() || !r.lines[0]) return;
-  const c = new Chess(fen);
-  const m = oyna(c, r.lines[0].pv[0]);
-  ciz(m);
-  $('koc').innerHTML = `<p>💡 En iyi hamle: <b>${tr(m.san)}</b></p><p>Devamı: ${varyant(fen, r.lines[0].pv)}</p>`;
+$('eniyi').onchange = () => {
+  try { localStorage.setItem('eniyi', $('eniyi').checked ? '1' : ''); } catch {}
+  goster();
 };
+try { $('eniyi').checked = !!localStorage.getItem('eniyi'); } catch {}
+$('don').onclick = macaDon;
 $('tekrar').onclick = () => {
   i--; goster();
   $('koc').innerHTML = '<p>Sıra sende: daha iyi bir hamle bul! Taşa, sonra gideceği kareye dokun.</p>';
 };
-$('ilk').onclick = () => { i = 0; goster(); };
-$('geri').onclick = () => { if (i) { i--; goster(); } };
+$('ilk').onclick = () => { macaDon(); i = 0; goster(); };
+$('geri').onclick = () => {
+  if (ana && i <= ana.i + 1) return macaDon(); // varyantın başından geri: maça dön
+  if (i) { i--; goster(); }
+};
 $('ileri').onclick = () => { if (i < oyun.length) { i++; goster(); } };
 $('son').onclick = () => { i = oyun.length; goster(); };
 $('cevir').onclick = () => { cevrik = !cevrik; goster(); };

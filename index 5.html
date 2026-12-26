@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Satranç Koçu</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>♞ Satranç Koçu</h1>
+  <details id="yukle" open>
+    <summary>Maç yükle (PGN)</summary>
+    <textarea id="pgn" rows="5" placeholder="PGN'i buraya yapıştır. Boş bırakıp tahtada taşlara dokunarak açılış da çalışabilirsin."></textarea>
+    <button id="analiz">Maçı analiz et</button>
+    <p id="durum" role="status">Motor yükleniyor…</p>
+  </details>
+  <p id="acilis">Başlangıç konumu</p>
+  <div class="tahta-kutu">
+    <div id="bar"><div id="dolu"></div></div>
+    <div class="tahta-sar">
+      <div id="tahta"></div>
+      <svg id="ok" viewBox="0 0 8 8"></svg>
+    </div>
+  </div>
+  <nav>
+    <button id="ilk" aria-label="Başa dön">⏮</button>
+    <button id="geri" aria-label="Geri">◀</button>
+    <button id="ileri" aria-label="İleri">▶</button>
+    <button id="son" aria-label="Sona git">⏭</button>
+    <button id="cevir" aria-label="Tahtayı çevir">⇅</button>
+  </nav>
+  <section id="koc"><p>Merhaba! Ben koçunum. Bir maç yükle ya da tahtada hamle yap.</p></section>
+  <div class="dugmeler">
+    <label class="secenek"><input type="checkbox" id="eniyi"> 💡 En iyi hamleyi göster</label>
+    <button id="don" hidden>⤴ Maça dön</button>
+    <button id="tekrar" hidden>↩ Bu hamleyi tekrar dene</button>
+  </div>
+  <div id="ozet"></div>
+  <ol id="liste"></ol>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
