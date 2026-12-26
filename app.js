@@ -1,4 +1,5 @@
 import { Chess } from './vendor/chess.js';
+import { DERSLER } from './dersler.js';
 
 const $ = id => document.getElementById(id);
 const DERINLIK = 14;
@@ -19,6 +20,7 @@ let i = 0;              // gösterilen hamle sayısı
 let sonuc = [];         // hamle değerlendirmeleri
 let ana = null;         // varyant denenirken saklanan asıl maç
 let macVar = false, ok = null;
+let ders = null, macSonuc = [];  // açık ders ve asıl maçın değerlendirmeleri
 const S = k => sonuc[k] ?? (ana && k < ana.i ? ana.sonuc[k] : undefined);
 let cevrik = false, secili = null, pieces = {}, openings = {}, surum = 0;
 
@@ -237,7 +239,19 @@ async function cubuk() {
   $('dolu').style.height = p + '%';
 }
 
+// Doğruluk yüzdesi (Lichess formülüne benzer, yaklaşık)
+function dogruluk() {
+  const yuzde = renk => {
+    const x = macSonuc.filter(s => s && s.move.color === renk)
+      .map(s => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * s.kayip) - 3.1669)));
+    return x.length ? '%' + (x.reduce((a, b) => a + b, 0) / x.length).toFixed(1) : '–';
+  };
+  $('dogruluk').hidden = !!ders || !macSonuc.length;
+  $('dogruluk').innerHTML = `<div>Beyaz <b>${yuzde('w')}</b></div><div>Siyah <b>${yuzde('b')}</b></div>`;
+}
+
 function goster() {
+  dogruluk();
   secili = null;
   ok = null;
   ciz();
@@ -254,7 +268,8 @@ function goster() {
   } else if (i) koc.innerHTML = '<p>İnceliyorum…</p>';
   else koc.innerHTML = '<p>Bir maç yükle ya da tahtada hamle yaparak açılış çalış. 💡 ile en iyi hamleyi sorabilirsin.</p>';
   if (c.isGameOver()) koc.insertAdjacentHTML('beforeend', '<p>Oyun bitti.</p>');
-  $('tekrar').hidden = !i;
+  if (ders) dersMetni();
+  $('tekrar').hidden = !i || !!ders;
   $('don').hidden = !ana;
   if (ana) koc.insertAdjacentHTML('afterbegin', '<p>🔀 <i>Varyant deniyorsun. “Maça dön” ile asıl maça dönersin.</i></p>');
   document.querySelectorAll('#liste button').forEach((b, k) => b.classList.toggle('aktif', k === i - 1));
@@ -264,7 +279,7 @@ function goster() {
 
 // Seçenek açıksa her konumda en iyi hamleyi okla göster
 async function oner() {
-  if (!$('eniyi').checked) return;
+  if (!$('eniyi').checked || ders?.alistirma) return;
   const fen = simdikiFen();
   const r = await incele(fen);
   if (!$('eniyi').checked || fen !== simdikiFen() || !r.lines[0]) return;
@@ -307,6 +322,18 @@ async function dokun(kare) {
   const p = c.get(kare);
   if (p && p.color === c.turn()) { secili = kare; return ciz(); }
   if (!secili) return;
+  if (ders) {
+    const kimden = secili, hedef = ders.hamleler[i];
+    secili = null;
+    if (!ders.alistirma || !hedef || i !== oyun.length || hedef.color !== ders.renk) return ciz();
+    if (!c.moves({ square: kimden, verbose: true }).some(x => x.to === kare)) return ciz();
+    if (hedef.from === kimden && hedef.to === kare) { ilerle(); return rakip(); }
+    ders.yanlis++;
+    if (ders.yanlis >= 2) ok = hedef;
+    ciz();
+    $('koc').insertAdjacentHTML('beforeend', ders.yanlis >= 2 ? '<p>👉 Okla gösterdim, dene.</p>' : `<p>❌ Bu dersteki hamle değil. İpucu: ${AD[hedef.piece]} oyna.</p>`);
+    return;
+  }
   const m = c.moves({ square: secili, verbose: true }).find(x => x.to === kare && (!x.promotion || x.promotion === 'q'));
   if (!m) { secili = null; return ciz(); }
   // Sıradaki hamlenin aynısıysa sadece ilerle
@@ -328,7 +355,69 @@ async function dokun(kare) {
   listele(); goster();
 }
 
+// ---------- Açılış dersleri ----------
+let saklanan = null;
+const bitenler = () => { try { return JSON.parse(localStorage.getItem('dersler')) || []; } catch { return []; } };
+
+function dersListesi() {
+  const b = bitenler();
+  $('derslist').innerHTML = '';
+  for (const d of DERSLER) {
+    const kutu = document.createElement('div');
+    kutu.innerHTML = `<b>${b.includes(d.id) ? '✅ ' : ''}${d.ad}</b><p>${d.fikir}</p><button>📖 Öğren</button><button>🎯 Sıra sende</button>`;
+    const [ogren, dene] = kutu.querySelectorAll('button');
+    ogren.onclick = () => dersAc(d, false);
+    dene.onclick = () => dersAc(d, true);
+    $('derslist').append(kutu);
+  }
+}
+function dersAc(d, alistirma) {
+  if (!ders) saklanan = { oyun, sonuc, i, basFen, ana, macVar, cevrik };
+  const g = new Chess();
+  const hamleler = d.hamle.map(([san]) => g.move(san));
+  ders = { ...d, alistirma, hamleler, yanlis: 0, no: (ders?.no || 0) + 1 };
+  oyun = alistirma ? [] : hamleler; sonuc = []; i = 0; ana = null; macVar = false;
+  basFen = new Chess().fen(); cevrik = d.renk === 'b';
+  $('ozet').innerHTML = '';
+  listele(); goster();
+  $('dersler').open = false;
+  if (alistirma && d.renk === 'b') rakip();
+  scrollTo(0, 0);
+}
+function dersKapat() {
+  if (!ders) return;
+  ders = null;
+  ({ oyun, sonuc, i, basFen, ana, macVar, cevrik } = saklanan);
+  listele(); goster(); dersListesi();
+  if (macSonuc.length) ozetle(macSonuc);
+}
+function dersMetni() {
+  const koc = $('koc');
+  let h = `<p><b>📚 ${ders.ad}</b></p>`;
+  if (i) h += `<p><b>${tr(ders.hamle[i - 1][0])}</b>: ${ders.hamle[i - 1][1]}</p>`;
+  else h += `<p>${ders.fikir}</p>`;
+  if (i === ders.hamle.length) h += '<p>🎉 Ders tamam!</p>';
+  else h += ders.alistirma ? '<p>🎯 Sıra sende: dersteki hamleyi tahtada oyna.</p>' : '<p>▶ ile sonraki hamleye geç.</p>';
+  h += '<button id="kapat">Dersi bitir</button>';
+  koc.innerHTML = h;
+  $('kapat').onclick = dersKapat;
+}
+function ilerle() {
+  oyun.push(ders.hamleler[i]); i++; ders.yanlis = 0;
+  listele(); goster();
+  if (i === ders.hamle.length) {
+    try { localStorage.setItem('dersler', JSON.stringify([...new Set([...bitenler(), ders.id])])); } catch {}
+    dersListesi();
+  }
+}
+function rakip() {
+  const no = ders.no;
+  setTimeout(() => {
+    if (ders?.no === no && i < ders.hamle.length && i === oyun.length && ders.hamleler[i].color !== ders.renk) ilerle();
+  }, 700);
+}
 $('analiz').onclick = async () => {
+  if (ders) dersKapat();
   const g = new Chess();
   try { g.loadPgn($('pgn').value.trim()); }
   catch { $('durum').textContent = 'PGN okunamadı. Metnin tamamını yapıştırdığından emin ol.'; return; }
@@ -337,6 +426,7 @@ $('analiz').onclick = async () => {
   const no = ++oturum;
   $('analiz').disabled = true;
   const mac = [];
+  macSonuc = mac;
   oyun = h; basFen = h[0].before; sonuc = mac; i = 0; ana = null; macVar = true;
   $('ozet').innerHTML = '';
   listele(); goster();
@@ -345,13 +435,14 @@ $('analiz').onclick = async () => {
     const s = await degerlendir(h[k].before, h[k].san, mac[k - 1]);
     if (no !== oturum) return;
     mac[k] = s;
+    dogruluk();
     // Kullanıcı varyanttaysa analiz arka planda sürer
     if (sonuc === mac || (ana && k < ana.i)) { listele(); if (i === k + 1) goster(); }
   }
   $('durum').textContent = 'Analiz tamam. Hamlelere dokunarak incele.';
   $('analiz').disabled = false;
   $('yukle').open = false;
-  ozetle(mac);
+  if (!ders) ozetle(mac);
   if (sonuc === mac && !i) { i = 1; goster(); }
 };
 
@@ -376,5 +467,6 @@ $('cevir').onclick = () => { cevrik = !cevrik; goster(); };
 
 [pieces, openings] = await Promise.all(['pieces.json', 'openings.json'].map(u => fetch(u).then(r => r.json())));
 goster();
+dersListesi();
 await hazir;
 $('durum').textContent = 'Koç hazır.';

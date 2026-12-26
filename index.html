@@ -9,12 +9,8 @@
 <body>
 <main>
   <h1>♞ Satranç Koçu</h1>
-  <details id="yukle" open>
-    <summary>Maç yükle (PGN)</summary>
-    <textarea id="pgn" rows="5" placeholder="PGN'i buraya yapıştır. Boş bırakıp tahtada taşlara dokunarak açılış da çalışabilirsin."></textarea>
-    <button id="analiz">Maçı analiz et</button>
-    <p id="durum" role="status">Motor yükleniyor…</p>
-  </details>
+  <div class="sol">
+  <div id="dogruluk" hidden></div>
   <p id="acilis">Başlangıç konumu</p>
   <div class="tahta-kutu">
     <div id="bar"><div id="dolu"></div></div>
@@ -30,14 +26,27 @@
     <button id="son" aria-label="Sona git">⏭</button>
     <button id="cevir" aria-label="Tahtayı çevir">⇅</button>
   </nav>
+  </div>
+  <div class="sag">
+  <details id="yukle" open>
+    <summary>Maç yükle (PGN)</summary>
+    <textarea id="pgn" rows="5" placeholder="PGN'i buraya yapıştır. Boş bırakıp tahtada taşlara dokunarak açılış da çalışabilirsin."></textarea>
+    <button id="analiz">Maçı analiz et</button>
+    <p id="durum" role="status">Motor yükleniyor…</p>
+  </details>
   <section id="koc"><p>Merhaba! Ben koçunum. Bir maç yükle ya da tahtada hamle yap.</p></section>
   <div class="dugmeler">
     <label class="secenek"><input type="checkbox" id="eniyi"> 💡 En iyi hamleyi göster</label>
     <button id="don" hidden>⤴ Maça dön</button>
     <button id="tekrar" hidden>↩ Bu hamleyi tekrar dene</button>
   </div>
+  <details id="dersler">
+    <summary>📚 Açılış dersleri</summary>
+    <div id="derslist"></div>
+  </details>
   <div id="ozet"></div>
   <ol id="liste"></ol>
+  </div>
 </main>
 <script type="module" src="app.js"></script>
 </body>

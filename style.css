@@ -32,3 +32,22 @@ nav button{flex:1;background:#45423d;color:#fff}
 #liste{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:0;list-style:none}
 #liste button{width:100%;text-align:left;background:#312e2b;color:#eee;padding:5px 8px}
 #liste button.aktif{outline:2px solid #81b64c}
+#dogruluk{display:flex;gap:8px;margin-bottom:6px}
+#dogruluk div{flex:1;border-radius:8px;padding:6px 10px;background:#f4f4f4;color:#111}
+#dogruluk div+div{background:#111;color:#f4f4f4}
+#dogruluk b{font-size:1.25rem}
+details{margin:8px 0}
+summary{cursor:pointer;padding:6px 0}
+#derslist div{background:#312e2b;border-radius:8px;padding:8px 10px;margin:6px 0}
+#derslist p{margin:4px 0 8px;font-size:14px}
+#derslist button{margin-right:6px;padding:6px 10px}
+/* Dikey tablet */
+@media (orientation:portrait) and (min-width:700px){main{max-width:720px}}
+/* Yatay tablet ve bilgisayar: tahta solda, koç sağda */
+@media (orientation:landscape) and (min-width:700px){
+  main{max-width:none;display:grid;grid-template-columns:auto minmax(260px,420px);justify-content:center;column-gap:16px;padding:8px 12px}
+  h1{display:none}
+  .sol{width:min(calc(100vh - 170px),calc(100vw - 320px));width:min(calc(100dvh - 170px),calc(100vw - 320px));align-self:start;position:sticky;top:8px}
+  .sag{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto}
+  #acilis{margin:4px 0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
