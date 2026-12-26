@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: satranc-kocu
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: .
